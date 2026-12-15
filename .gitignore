@@ -1,0 +1,6 @@
+.env
+.idea
+.dist
+/src/generated/prisma
+node_modules
+dist

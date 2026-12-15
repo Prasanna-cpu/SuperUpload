@@ -1,0 +1,112 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ==========================================
+// USER MODEL
+// ==========================================
+
+model User {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name         String   @db.VarChar(255)
+  email        String   @unique @db.VarChar(255)
+  password     String   @db.VarChar(255)
+  storageUsed  BigInt   @default(0) @map("storage_used")
+  storageLimit BigInt   @default(1073741824) @map("storage_limit")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  folders    Folder[]
+  files      File[]
+  shareLinks ShareLink[]
+
+  @@map("users")
+}
+
+// ==========================================
+// FOLDER MODEL
+// ==========================================
+
+model Folder {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String    @db.VarChar(255)
+  parentId  String?   @map("parent_id") @db.Uuid
+  ownerId   String    @map("owner_id") @db.Uuid
+  path      String[]  @default([]) @db.Uuid
+  isTrashed Boolean   @default(false) @map("is_trashed")
+  trashedAt DateTime? @map("trashed_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  owner    User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  parent   Folder?  @relation("FolderHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children Folder[] @relation("FolderHierarchy")
+  files    File[]
+
+  @@index([ownerId, parentId, isTrashed], map: "idx_folders_owner_parent")
+  @@index([ownerId, isTrashed], map: "idx_folders_owner_trashed")
+  @@index([path], type: Gin, map: "idx_folders_path")
+  @@map("folders")
+}
+
+// ==========================================
+// FILE MODEL
+// ==========================================
+
+model File {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name         String    @db.VarChar(255)
+  originalName String    @map("original_name") @db.VarChar(255)
+  mimeType     String    @map("mime_type") @db.VarChar(128)
+  size         BigInt
+  s3Key        String    @unique @map("s3_key") @db.VarChar(512)
+  folderId     String?   @map("folder_id") @db.Uuid
+  ownerId      String    @map("owner_id") @db.Uuid
+  isTrashed    Boolean   @default(false) @map("is_trashed")
+  trashedAt    DateTime? @map("trashed_at") @db.Timestamptz
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  owner  User    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  folder Folder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
+
+  @@index([ownerId, folderId, isTrashed], map: "idx_files_owner_folder")
+  @@index([ownerId, isTrashed, createdAt(sort: Desc)], map: "idx_files_owner_trashed_date")
+  @@index([ownerId, isTrashed, name], map: "idx_files_owner_trashed_name")
+  @@map("files")
+}
+
+// ==========================================
+// SHARE LINK MODEL
+// ==========================================
+
+model ShareLink {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  token        String    @unique @db.VarChar(64)
+  resourceType String    @map("resource_type") @db.VarChar(20)
+  resourceId   String    @map("resource_id") @db.Uuid
+  ownerId      String    @map("owner_id") @db.Uuid
+  permission   String    @default("download") @db.VarChar(20)
+  expiresAt    DateTime? @map("expires_at") @db.Timestamptz
+  accessCount  Int       @default(0) @map("access_count")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@unique([resourceId, ownerId], map: "unique_resource_owner")
+  @@index([ownerId, createdAt(sort: Desc)], map: "idx_shares_owner")
+  @@index([resourceId], map: "idx_shares_resource")
+  @@map("share_links")
+}
