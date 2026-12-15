@@ -2,6 +2,7 @@
 import express, { Request, Response } from "express";
 import dotenv from "dotenv";
 import cookieParser from "cookie-parser";
+import authRouter from "./router/authRouter";
 
 dotenv.config();
 
@@ -22,6 +23,8 @@ app.get("/health", (req: Request, res: Response) => {
         status: "UP"
     });
 });
+
+app.use("/api/auth", authRouter)
 
 app.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
