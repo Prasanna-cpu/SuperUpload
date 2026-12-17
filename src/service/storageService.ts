@@ -1,6 +1,6 @@
 import {prisma} from "../db/prisma";
 import { Prisma } from "../generated/prisma/client.js";
-import {deleteMultipleFromStorage} from "./s3/s3Service";
+import {deleteFromStorage, deleteMultipleFromStorage} from "./s3/s3Service";
 
 export const getFolderHierarchyIds = async (folderId : string, ownerId: string) => {
     const descendants = await prisma.folder.findMany({
@@ -139,6 +139,25 @@ export const restoreFolderHierarchy = async (folderId : string, ownerId : string
     });
 }
 
+export const permanentDeleteFileRecord = async (file: any, ownerId: string) => {
+    await deleteFromStorage(file.s3Key);
+
+// Perform database operations atomically
+    await prisma.$transaction(async (tx) => {
+        await cleanupShareLinks(tx, [file.id], []);
+
+        await tx.file.delete({
+            where: {
+                id: file.id
+            }
+        });
+    });
+
+    await prisma.$transaction(async (tx) => {
+        await adjustUserStorage(tx, ownerId, -file.size);
+    })
+}
+
 export const permanentDeleteFolderHierarchy = async (folderId: string, ownerId: string)=> {
     const allFolderIds = await getFolderHierarchyIds(folderId, ownerId)
     const files = await prisma.file.findMany({
@@ -210,5 +229,67 @@ export const permanentDeleteFolderHierarchy = async (folderId: string, ownerId: 
         if (totalFreedSize > 0n) {
             await adjustUserStorage(tx, ownerId, -totalFreedSize);
         }
+    });
+}
+
+export const emptyTrashHierarchy = async (ownerId: string) => {
+    const [trashedFiles, trashedFolders] = await prisma.$transaction(async (tx) => {
+        return await Promise.all([
+            tx.file.findMany({
+                where: {
+                    ownerId,
+                    isTrashed: true
+                },
+                select: {
+                    id: true,
+                    s3Key: true,
+                    size: true
+                }
+            }),
+
+            tx.folder.findMany({
+                where: {
+                    ownerId,
+                    isTrashed: true
+                },
+                select: {
+                    id: true
+                }
+            })
+        ]);
+    });
+
+    const s3Keys = trashedFiles.map((f: any)=> f.s3_key)
+    const totalFreedBytes = trashedFiles.reduce((acc, f)=> acc + Number(f.size), 0);
+    const trashedFileIds = trashedFiles.map((f)=>f.id)
+    const trashedFolderIds = trashedFolders.map((f)=>f.id)
+
+    // Delete S3 objects first
+    if (s3Keys.length > 0) {
+        await deleteMultipleFromStorage(s3Keys);
+    }
+
+// Execute database operations atomically
+    await prisma.$transaction(async (tx) => {
+
+        // Delete associated share links
+        await cleanupShareLinks(tx, trashedFileIds, trashedFolderIds);
+
+        // Permanently delete trashed files
+        await tx.file.deleteMany({
+            where: {
+                ownerId,
+                isTrashed: true
+            }
+        });
+
+        // Permanently delete trashed folders
+        await tx.folder.deleteMany({
+            where: {
+                ownerId,
+                isTrashed: true
+            }
+        });
+
     });
 }
