@@ -6,6 +6,7 @@ import authRouter from "./router/authRouter";
 import folderRouter from "./router/folderRouter";
 import fileRouter from "./router/fileRouter";
 import trashRouter from "./router/trashRouter";
+import shareRouter from "./router/shareRouter";
 
 dotenv.config();
 
@@ -31,6 +32,7 @@ app.use("/api/auth", authRouter)
 app.use("/api/folders", folderRouter)
 app.use("/api/files", fileRouter)
 app.use("/api/trash", trashRouter)
+app.use("/api/share", shareRouter)
 
 app.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
