@@ -83,13 +83,13 @@ export const registerUser = async (req : express.Request, res: express.Response)
             }
         })
 
-        return sendTokenResponse(res, user.id, 201, { user })
+        return sendTokenResponse(res, user.id, res.statusCode, { user })
 
     }
     catch (error) {
         console.error("Failed to register user:", error)
         return res.status(500).json({
-            status: 500,
+            status: res.statusCode,
             message: "Failed to register user"
         })
     }
@@ -132,17 +132,17 @@ export const loginUser = async (req : express.Request, res: express.Response) =>
         const isMatch = await bcrypt.compare(password, user.password)
         if (!isMatch) {
             return res.status(401).json({
-                status: 401,
+                status: res.statusCode,
                 message: "Invalid credentials"
             })
         }
         const { password: _password, ...safeUser } = user
-        return sendTokenResponse(res, safeUser.id, 200, { user: safeUser })
+        return sendTokenResponse(res, safeUser.id, res.statusCode, { user: safeUser })
     }
     catch (e) {
         console.error("Failed to login user:", e)
         return res.status(500).json({
-            status: 500,
+            status: res.statusCode,
             message: "Failed to login user"
         })
     }
@@ -158,13 +158,13 @@ export const logoutUser = async (req: express.Request, res: express.Response) =>
         })
 
         return res.status(200).json({
-            status: 200,
+            status: res.statusCode,
             message: "User logged out successfully"
         })
     } catch (error) {
         console.error("Failed to logout user:", error)
         return res.status(500).json({
-            status: 500,
+            status: res.statusCode,
             message: "Failed to logout user"
         })
     }
@@ -175,18 +175,18 @@ export const getMe = async (req : AuthenticatedRequest, res : express.Response) 
         const user = req.user
         if (!user) {
             return res.status(401).json({
-                status: 401,
+                status: res.statusCode,
                 message: "Unauthorized, please login"
             })
         }
         return res.status(200).json({
-            status: 200,
+            status: res.statusCode,
             user
         })
     }
     catch (e) {
         return res.status(500).json({
-            status: 500,
+            status: res.statusCode,
             message: "Failed to fetch user"
         })
     }

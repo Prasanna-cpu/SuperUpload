@@ -3,6 +3,7 @@ import express, { Request, Response } from "express";
 import dotenv from "dotenv";
 import cookieParser from "cookie-parser";
 import authRouter from "./router/authRouter";
+import folderRouter from "./router/folderService";
 
 dotenv.config();
 
@@ -25,6 +26,7 @@ app.get("/health", (req: Request, res: Response) => {
 });
 
 app.use("/api/auth", authRouter)
+app.use("/api/folders", folderRouter)
 
 app.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
